@@ -7,7 +7,7 @@
 # fails the whole build. Downloading here instead means the fetch runs natively
 # no matter which architecture is being produced, and nothing arch-specific is
 # ever executed at build time.
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS helm
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS helm
 
 ARG HELM_VERSION=latest
 # Injected by buildx per target platform. Load-bearing now that this image is
@@ -28,7 +28,7 @@ RUN apk add --no-cache curl \
     && mv "/tmp/linux-${TARGETARCH}/helm" /out-helm \
     && chmod +x /out-helm
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN apk add --no-cache \
         bash \
