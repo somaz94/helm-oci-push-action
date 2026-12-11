@@ -37,8 +37,7 @@ jobs:
       - name: Verify helm version inside image
         run: docker run --rm --entrypoint helm helm-oci-push-action:ci version --short
 
-      # `uses: ./` runs the published image pinned in action.yml, so push
-      # retries are tested against the image built here instead.
+      # A failing push needs a stub helm mounted into the image, which `uses:` cannot do.
       - name: Test push retries
         run: make test-retry test-retry-exhausted IMAGE=helm-oci-push-action:ci
 
@@ -52,6 +51,16 @@ jobs:
         mode: [tarballs, charts, charts_dir]
     steps:
       - uses: actions/checkout@v7
+
+      - name: Stage the action from this commit
+        # ./ runs the image pinned in action.yml, not this commit's code.
+        run: |
+          set -euo pipefail
+          mkdir .action
+          git archive HEAD | tar -x -C .action
+          sed -i -E "s|^(\s*image:\s*)docker://.*|\1'Dockerfile'|" .action/action.yml
+          grep -qE "^\s*image: 'Dockerfile'$" .action/action.yml
+          echo '/.action/' >> .git/info/exclude
 
       - name: Setup Helm (for fixture packaging)
         uses: azure/setup-helm@v5
@@ -88,7 +97,7 @@ jobs:
       - name: Run action — tarballs mode
         if: matrix.mode == 'tarballs'
         id: tarballs
-        uses: ./
+        uses: ./.action
         with:
           tarballs: dist/*.tgz
           dry_run: true
@@ -97,7 +106,7 @@ jobs:
       - name: Run action — charts mode
         if: matrix.mode == 'charts'
         id: charts
-        uses: ./
+        uses: ./.action
         with:
           charts: fixtures/charts/test-chart
           dry_run: true
@@ -106,7 +115,7 @@ jobs:
       - name: Run action — charts_dir mode
         if: matrix.mode == 'charts_dir'
         id: charts_dir
-        uses: ./
+        uses: ./.action
         with:
           charts_dir: fixtures/charts
           dry_run: true
@@ -123,8 +132,8 @@ jobs:
             echo "::error::dry_run was true but pushed_charts is non-empty"
             exit 1
           fi
-          if ! echo "$SKIPPED" | grep -q 'test-chart:0.1.0'; then
-            echo "::error::expected 'test-chart:0.1.0' in skipped_charts (dry-run), got: $SKIPPED"
+          if [ "$SKIPPED" != 'test-chart:0.1.0' ]; then
+            echo "::error::expected skipped_charts to be exactly 'test-chart:0.1.0' (dry-run), got: $SKIPPED"
             exit 1
           fi
           echo "[PASS] ${{ matrix.mode }} matrix"
